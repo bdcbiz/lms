@@ -67,6 +67,27 @@ class TestStudioAgentProfile(unittest.TestCase):
 				m.permission({"name": "L"}, "write")
 			self.assertEqual(m.query("Course Lesson"), "assigned_Course Lesson")
 
+	def test_chapter_write_delegates_to_hub_and_other_mutations_remain_denied(self):
+		calls = []
+		profile = SimpleNamespace(native_permission=lambda *args: calls.append(args) or True)
+		chapter = {"doctype": "Course Chapter", "name": "C"}
+		with patch.object(self.bridge, "load_profile", return_value=profile):
+			self.assertTrue(self.bridge.permission(chapter, "write", "agent"))
+			for action in ("create", "delete", "submit", "cancel", "amend"):
+				with self.subTest(action=action), self.assertRaises(PermissionError):
+					self.bridge.permission(chapter, action, "agent")
+			for doctype in ("Course Lesson", "Curriculum Unit", "LMS Course"):
+				with self.subTest(doctype=doctype), self.assertRaises(PermissionError):
+					self.bridge.permission({"doctype": doctype}, "write", "agent")
+			self.assertEqual(calls, [(chapter, "write", "agent")])
+		with patch.object(
+			self.bridge, "load_profile", return_value=SimpleNamespace(native_permission=lambda *a: False)
+		):
+			with self.assertRaises(PermissionError):
+				self.bridge.permission(chapter, "write", "agent")
+		self.frappe.get_roles = lambda _: ["Course Creator"]
+		self.assertIsNone(self.bridge.permission(chapter, "write", "teacher"))
+
 	def test_native_profile_is_read_only_without_custom_permissions(self):
 		for name in ["course_chapter", "course_lesson"]:
 			d = json.loads((ROOT / f"lms/lms/doctype/{name}/{name}.json").read_text())

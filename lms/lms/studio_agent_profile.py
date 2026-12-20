@@ -1,4 +1,4 @@
-"""Optional Hub assignment guard for native Studio Agent read-only DocPerm rows.
+"""Optional Hub assignment guard for native Studio Agent DocPerm rows.
 
 A site without Hub, or an older Hub without the reviewed profile, denies this
 role. Ordinary LMS users and Administrator keep the existing native path.
@@ -28,7 +28,8 @@ def load_profile():
 def permission(doc, ptype="read", user=None):
 	if not is_agent(user):
 		return None
-	if ptype not in (None, "read"):
+	chapter_write = ptype == "write" and doc.get("doctype") == "Course Chapter"
+	if ptype not in (None, "read") and not chapter_write:
 		raise frappe.PermissionError("Studio assignment or document permission denied")
 	profile = load_profile()
 	guard = getattr(profile, "native_permission", None)
